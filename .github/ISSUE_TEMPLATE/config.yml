@@ -1,0 +1,5 @@
+blank_issues_enabled: false
+contact_links:
+  - name: Font recipe contribution
+    url: https://github.com/<your-name>/SlackFontPatch/blob/main/docs/font-recipes.md
+    about: For new font combinations, please open a PR adding to docs/font-recipes.md instead of an issue.

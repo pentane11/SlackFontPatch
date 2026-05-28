@@ -1,0 +1,25 @@
+# Build / package artifacts
+*.zip
+node_modules/
+dist/
+build/output/
+
+# OS junk
+.DS_Store
+Thumbs.db
+desktop.ini
+
+# Editor
+.vscode/
+.idea/
+*.swp
+*~
+
+# Slack runtime backups (created by Apply-SlackFonts.ps1 in Slack's folder,
+# but in case someone copies them into the repo)
+*.bak
+app.asar
+app.asar.unpacked/
+
+# Logs
+*.log

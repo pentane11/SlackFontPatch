@@ -1,0 +1,53 @@
+name: Bug report
+description: Something doesn't work as expected.
+labels: ["bug"]
+body:
+  - type: textarea
+    id: what-happened
+    attributes:
+      label: What happened?
+      description: Describe the problem and what you expected to happen.
+      placeholder: "Slack failed to launch with FATAL: ... after running Apply.bat."
+    validations:
+      required: true
+  - type: input
+    id: slack-version
+    attributes:
+      label: Slack version
+      description: The folder name under `%LOCALAPPDATA%\slack`, e.g. `app-4.50.128`.
+      placeholder: app-4.50.128
+    validations:
+      required: true
+  - type: input
+    id: windows-version
+    attributes:
+      label: Windows version
+      placeholder: Windows 11 24H2
+    validations:
+      required: true
+  - type: input
+    id: node-version
+    attributes:
+      label: Node.js version
+      description: Output of `node -v`.
+      placeholder: v20.11.0
+    validations:
+      required: true
+  - type: textarea
+    id: log
+    attributes:
+      label: Full output of Apply.bat
+      description: Paste the entire PowerShell output here.
+      render: shell
+    validations:
+      required: true
+  - type: dropdown
+    id: restored
+    attributes:
+      label: Did Restore.bat get you back to a working state?
+      options:
+        - Not tried
+        - Yes
+        - No
+    validations:
+      required: true
