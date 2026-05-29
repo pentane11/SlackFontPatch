@@ -6,6 +6,60 @@ Versioning follows [SemVer](https://semver.org/).
 
 ## [Unreleased]
 
+## [0.5.0] - 2026-05-29
+
+### Added
+- **Cross-platform support.** The Apply and Restore scripts now detect
+  the host operating system at startup and locate Slack accordingly.
+  Windows is the primary supported platform; macOS and Linux support is
+  experimental and based on the same asar / fuse mechanics.
+- `Apply.sh` and `Restore.sh` wrappers for macOS and Linux.
+- **Inno Setup installer.** `installer/SlackFontPatch.iss` produces a
+  signed-ready `.exe` installer. `Build-Exe.ps1` invokes Inno Setup
+  automatically when present.
+- English-language `README.md` as the primary documentation, with the
+  Japanese version retained at `README.ja.md`.
+- Prominent disclaimer section emphasising the unsupported, non-public
+  nature of the modifications performed.
+- Japanese name aliases for Microsoft *UD Digital Kyokasho NP* / *N* /
+  *NK* families, enabling reliable `local()` matching on
+  Japanese-locale Windows installations.
+
+### Changed
+- Default font configuration: Latin remains Times New Roman; Japanese
+  defaults change from *Yu Mincho* / *Yu Gothic* to *UD Digital
+  Kyokasho NP-R* / *NP-B*. Existing `slackfonts.config.json` files
+  are not affected.
+- Documentation rewritten in formal register for both English and
+  Japanese editions.
+- `CONTRIBUTING.md` revised with explicit tone guidance and
+  cross-platform contribution checklist.
+- CI release workflow now installs Inno Setup and attaches the setup
+  executable to each Release.
+
+## [0.4.0] - 2026-05-28
+
+### Added
+- **No more Node.js dependency.** Both the asar in-place append patcher and
+  the Electron fuse flipper are now implemented in pure PowerShell using
+  built-in .NET binary I/O. The .exe is genuinely standalone — just download
+  and double-click.
+- **Built-in WinForms GUI**: double-click `Apply-SlackFonts.exe` and a small
+  font picker dialog appears with live preview (English / English bold /
+  Japanese / Japanese bold / monospace). Settings are saved to
+  `slackfonts.config.json` next to the exe and reused on subsequent runs.
+- **Config file support**: `slackfonts.config.json` is auto-loaded on every
+  run. Order of precedence: defaults < config file < CLI arguments.
+- New `-NoUi` / `-ConfigPath` parameters for unattended use.
+
+### Changed
+- `Build-Exe.ps1` passes `-STA` to PS2EXE for the Apply binary so WinForms
+  works.
+
+### Removed
+- `@electron/asar` and `@electron/fuses` dependencies. `npx` / `node` no
+  longer required at runtime.
+
 ## [0.3.0] - 2026-05-28
 
 ### Added

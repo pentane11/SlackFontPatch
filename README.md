@@ -1,221 +1,267 @@
 # SlackFontPatch
 
-> Windows版Slack（公式インストーラ版）の **日本語フォントと英字フォントを別々に指定** できるパッチ。太字は別フォントに切り替え可能。
+> **Read the [Disclaimer](#disclaimer) before use.** This tool modifies
+> the Slack desktop application's binaries. Such modification is unsupported
+> by Slack Technologies and may breach the terms of service of your
+> organization. Use at your own risk.
 
 ![status](https://img.shields.io/badge/status-experimental-orange)
-![platform](https://img.shields.io/badge/platform-Windows%2010%20%7C%2011-blue)
-![Slack](https://img.shields.io/badge/Slack-4.50.x-purple)
+![platform](https://img.shields.io/badge/platform-Windows%20%7C%20macOS%20%7C%20Linux-blue)
 ![license](https://img.shields.io/badge/license-MIT-green)
 
-Slack公式の「フォント変更」設定は **欧文（Latin系）にしか効きません**。日本語フォントは OS のフォールバック任せで、英字との混植コントロールができません。
+[日本語版はこちら / Japanese version](README.ja.md)
 
-このツールは Slack（Electron製）の内部に CSS を注入して、
+SlackFontPatch is a self-contained tool that injects CSS into the Slack
+desktop client so that Latin script and Japanese script (and their bold
+variants) can be rendered in independently chosen typefaces. The official
+Slack font preference applies only to Latin-based scripts; this tool
+extends that capability to Japanese.
 
-- **英字と日本語を別フォント** にできる（`@font-face` + `unicode-range`）
-- **通常字と太字でフォントを分けられる**（`font-weight` レンジ指定）
-- **コードブロックには等幅フォント** を別途指定
+Internally the tool
 
-ます。
+1. flips the Electron `EnableEmbeddedAsarIntegrityValidation` fuse on the
+   Slack executable;
+2. modifies the embedded `app.asar` archive in place to append a CSS
+   injection snippet to the renderer preload bundle;
+3. preserves all originally-unpacked native modules so that Slack continues
+   to start correctly.
 
-## こんなことができます
+Both operations are implemented in pure PowerShell using built-in .NET
+binary I/O. The tool has no runtime dependency on Node.js or any external
+library.
 
-| 用途             | Latin (通常)      | Latin (太字)      | 日本語 (通常) | 日本語 (太字)  |
-| ---------------- | ----------------- | ----------------- | ------------- | -------------- |
-| デフォルト       | Times New Roman   | Times New Roman   | 游明朝        | **游ゴシック** |
-| Modernサンセリフ | Inter             | Inter             | BIZ UDPGothic | BIZ UDPGothic  |
-| Windows標準      | Segoe UI Variable | Segoe UI Variable | Yu Gothic UI  | Yu Gothic UI   |
+## Disclaimer
 
-→ もっと組み合わせは [`docs/font-recipes.md`](docs/font-recipes.md) に。
+By using this software, the user acknowledges and agrees to the following.
 
-## ダウンロード
+1. **Unsupported modification.** This tool alters files belonging to the
+   Slack desktop application. Such modification is not endorsed or
+   supported by Slack Technologies, LLC.
+2. **Potential breach of policy.** Modification of installed software may
+   violate the acceptable-use policy of the user's employer, university,
+   or other organization. The user is solely responsible for ensuring
+   compliance with all applicable policies before installing this tool on
+   any device they do not personally own.
+3. **No warranty.** The software is provided "as is", without warranty
+   of any kind, express or implied, including but not limited to the
+   warranties of merchantability, fitness for a particular purpose, and
+   non-infringement.
+4. **Limitation of liability.** In no event shall the authors or
+   copyright holders be liable for any claim, damages, or other
+   liability arising from, out of, or in connection with the software
+   or the use or other dealings in the software.
+5. **Reversibility.** Backups of the original files are written
+   automatically to `.bak`. Running `Restore-SlackFonts` restores the
+   original state. The user is advised to verify that restoration
+   succeeds before relying on the tool in production.
 
-最新版は **[Releases](https://github.com/maedayoshiaki/SlackFontPatch/releases/latest)** から取得できます。
+The above provisions are in addition to, and not in substitution for,
+the terms of the MIT License under which this software is distributed.
 
-| ファイル                    | 用途                                                  |
-| --------------------------- | ----------------------------------------------------- |
-| `Apply-SlackFonts.exe`      | ダブルクリックで適用（PowerShellを意識しない人向け）  |
-| `Restore-SlackFonts.exe`    | ダブルクリックで復元                                  |
-| `SlackFontPatch-exe.zip`    | exe一式 + README + LICENSE                            |
-| `SlackFontPatch-source.zip` | スクリプト + ドキュメント一式（中身編集したい人向け） |
+## Features
 
-> exe を使う場合でも **Node.js LTS は必要** です（`@electron/asar` と `@electron/fuses` を `npx` 経由で呼ぶため）。
+- Independent font selection for Latin and Japanese scripts.
+- Separate fonts for regular and bold weights, on both scripts.
+- Dedicated monospace font for code blocks.
+- Configurable through a graphical picker (Windows), a JSON file
+  (`slackfonts.config.json`), or command-line arguments.
+- Idempotent: re-running the tool on an already-patched installation is a
+  no-op unless `-Force` is supplied.
+- Automatic backup and one-command restore.
+- Pure PowerShell. No Node.js, npm, or other runtime dependency.
 
-## クイックスタート
+## Supported environments
 
-### 1. Node.js LTS をインストール
+| Operating system | Slack distribution         | Status         |
+|------------------|----------------------------|----------------|
+| Windows 10 / 11  | Standalone installer       | Supported      |
+| Windows 10 / 11  | Microsoft Store package    | Not supported  |
+| macOS 12+        | `.dmg` from slack.com      | Experimental   |
+| Debian / Ubuntu  | `.deb` from slack.com      | Experimental   |
+| Other Linux      | `/opt/slack`, snap         | Experimental   |
 
-[https://nodejs.org/](https://nodejs.org/) から LTS 版を入れて、PowerShell で `npx --version` が通ることを確認。
+The Windows path has been verified on Slack 4.50.x. macOS and Linux
+support is based on the same asar and fuse mechanics but has had limited
+real-world testing; contributions and bug reports are welcome.
 
-### 2. ファイルを取得
+## Installation
 
-**(A) Releases から exe を取得**（一番簡単）
+### Windows (recommended path)
 
-[Releases ページ](https://github.com/maedayoshiaki/SlackFontPatch/releases/latest) から `SlackFontPatch-exe.zip` をダウンロードして展開。
+1. Download the latest installer or `.exe` from the
+   [Releases page](https://github.com/maedayoshiaki/SlackFontPatch/releases/latest).
+2. Run `SlackFontPatch-Setup-<version>.exe` and follow the prompts, or
+   place `Apply-SlackFonts.exe` in any folder of choice.
+3. Quit Slack completely (system tray icon → Quit).
+4. Run `Apply-SlackFonts.exe`. A font picker dialog will appear.
+5. Choose fonts and click **Apply**.
+6. Start Slack and verify the result.
 
-**(B) リポジトリを clone**（中身を編集したい人）
+### Windows (source)
+
+Clone the repository and run the PowerShell script directly:
 
 ```powershell
 git clone https://github.com/maedayoshiaki/SlackFontPatch.git
 cd SlackFontPatch
+.\Apply-SlackFonts.ps1
 ```
 
-### 3. 実行
+### macOS
 
-Slack を完全終了（タスクトレイ右クリック → Quit）してから、用途に応じて:
+PowerShell 7 is required.
 
-**(A) exe をダブルクリックする場合**
-
-`Apply-SlackFonts.exe` をダブルクリック。デフォルトのフォント組み合わせ（Times New Roman + 游明朝 + 游ゴシック太字 + Consolas）で適用されます。
-
-**(B) フォントを変えたい場合（コマンドライン）**
-
-```powershell
-.\Apply-SlackFonts.exe -LatinFont 'Inter' -JapaneseFont 'BIZ UDPGothic' -JapaneseBoldFont 'BIZ UDPGothic'
+```sh
+brew install --cask powershell
+git clone https://github.com/maedayoshiaki/SlackFontPatch.git
+cd SlackFontPatch
+chmod +x Apply.sh Restore.sh
+./Apply.sh -NoUi
 ```
 
-サポートされているパラメータ:
+The `-NoUi` flag is recommended on non-Windows platforms because the
+graphical font picker is currently Windows-only. Settings can be supplied
+through `slackfonts.config.json` or command-line arguments.
 
-| パラメータ          | 例                | 説明                 |
-| ------------------- | ----------------- | -------------------- |
-| `-LatinFont`        | `'Inter'`         | 英字の通常フォント   |
-| `-LatinBoldFont`    | `'Inter Bold'`    | 英字の太字フォント   |
-| `-JapaneseFont`     | `'BIZ UDPMincho'` | 日本語の通常フォント |
-| `-JapaneseBoldFont` | `'BIZ UDPGothic'` | 日本語の太字フォント |
-| `-MonoFont`         | `'Cascadia Mono'` | コードブロック       |
-| `-Force`            | (フラグ)          | パッチ済みでも再適用 |
+### Linux
 
-**(C) .ps1 を直接編集する場合**
+PowerShell 7 is required. Refer to the
+[official installation guide](https://learn.microsoft.com/powershell/scripting/install/installing-powershell-on-linux).
 
-メモ帳などで `Apply-SlackFonts.ps1` を開き、冒頭の `$Config` ブロックでデフォルト値を変えれば、`Apply.bat` ダブルクリックでその設定が使われます。
-
-成功すると最後に：
-
-```
-==========================================
- Done. Patched app-4.50.128.
- Launch Slack and check fonts.
-==========================================
+```sh
+git clone https://github.com/maedayoshiaki/SlackFontPatch.git
+cd SlackFontPatch
+chmod +x Apply.sh Restore.sh
+./Apply.sh -NoUi
 ```
 
-Slack を起動して、`Hello こんにちは 漢字テスト` のように打てば、それぞれが指定どおりのフォントで表示されるはずです。
+## Configuration
 
-### 5. 元に戻す
+Configuration is resolved in the following order of precedence (highest
+takes priority):
 
-`Restore.bat` をダブルクリックで完全復元。
+1. Command-line arguments to `Apply-SlackFonts`.
+2. `slackfonts.config.json` located in the same directory as the
+   executable.
+3. Built-in defaults.
 
-## 仕組みざっくり
+### Command-line arguments
 
-1. `slack.exe` の Electron fuse `EnableEmbeddedAsarIntegrityValidation` を OFF
-   （これがONだと `app.asar` の改変版は起動拒否される）
-2. `resources\app.asar` を `@electron/asar` で展開
-3. `dist\preload.bundle.js` の末尾に CSS 注入用 JS を追記
-4. 元々 unpacked だったファイル（ネイティブモジュール `.node` 等）を維持しつつ再パック
-5. 起動時に Slack の preload が走り、`@font-face` + `unicode-range` + `font-weight` で文字種別＆太さ別にフォントを差し替え
+| Argument | Type | Description |
+|----------|------|-------------|
+| `-LatinFont` | string | Latin font family at regular weight. |
+| `-LatinBoldFont` | string | Latin font family at bold weight. |
+| `-JapaneseFont` | string | Japanese font family at regular weight. |
+| `-JapaneseBoldFont` | string | Japanese font family at bold weight. |
+| `-MonoFont` | string | Monospace font family for code blocks. |
+| `-Force` | switch | Reapply the patch even if already applied. |
+| `-NoUi` | switch | Suppress the graphical picker. |
+| `-ConfigPath` | string | Use the specified configuration file path. |
 
-技術的な詳細は [`docs/how-it-works.md`](docs/how-it-works.md) に。
+### Configuration file format
 
-## ファイル一覧
+```json
+{
+  "LatinFont": "Times New Roman",
+  "LatinBoldFont": "Times New Roman",
+  "JapaneseFont": "UD Digi Kyokasho NP-R",
+  "JapaneseBoldFont": "UD Digi Kyokasho NP-B",
+  "MonoFont": "Consolas"
+}
+```
 
-| ファイル                        | 役割                                              |
-| ------------------------------- | ------------------------------------------------- |
-| `Apply.bat`                     | ダブルクリックで適用するランチャ                  |
-| `Apply-SlackFonts.ps1`          | 本体スクリプト（先頭の `$Config` を編集して使う） |
-| `Restore.bat`                   | ダブルクリックで復元                              |
-| `Restore-SlackFonts.ps1`        | 復元スクリプト                                    |
-| `docs/how-it-works.md`          | 仕組みの詳しい解説                                |
-| `docs/font-recipes.md`          | フォント組み合わせレシピ集                        |
-| `build/Build-Exe.ps1`           | PS1 から exe をビルドするスクリプト               |
-| `.github/workflows/release.yml` | tag push で自動Release                            |
-| `CHANGELOG.md`                  | 変更履歴                                          |
-| `CONTRIBUTING.md`               | コントリビュートガイド                            |
+The defaults pair Times New Roman with the *UD Digital Kyokasho NP*
+textbook-style Japanese typeface bundled with Windows 10 and 11. This
+combination was selected for legibility in mixed Latin-Japanese text;
+other pairings can be configured freely.
 
-## ビルド方法（メンテナ向け）
+Distributing a preconfigured `slackfonts.config.json` alongside the
+executable allows administrators to define a default font set for their
+users.
 
-`.exe` をローカルで作りたい場合:
+## Restoring the original state
+
+Run `Restore-SlackFonts.exe` (Windows) or `./Restore.sh` (macOS / Linux).
+The original `app.asar` and `app.asar.unpacked` directory are restored
+from the automatically-created `.bak` copies.
+
+## Behaviour across Slack updates
+
+When Slack auto-updates, a new `app-<version>` directory is created (on
+Windows) or the application bundle is replaced (on macOS). The patch is
+not carried forward, and Slack reverts to its default fonts. Running the
+Apply step again — typically `Apply-SlackFonts.exe -NoUi` — reinstates
+the patch using the stored configuration. The operation can be
+scheduled via Task Scheduler on Windows or `launchd` on macOS for fully
+automatic reapplication.
+
+## Repository layout
+
+```
+SlackFontPatch/
+├── Apply-SlackFonts.ps1        Main script (Apply)
+├── Restore-SlackFonts.ps1      Main script (Restore)
+├── Apply.bat / Restore.bat     Windows double-click launchers
+├── Apply.sh  / Restore.sh      macOS and Linux launchers
+├── build/Build-Exe.ps1         Local build: PS2EXE + Inno Setup
+├── installer/SlackFontPatch.iss Inno Setup script
+├── docs/                       Technical documentation
+│   ├── how-it-works.md
+│   └── font-recipes.md
+├── .github/workflows/          CI: lint and release
+├── README.md                   This file (English)
+├── README.ja.md                Japanese version
+├── CHANGELOG.md
+├── CONTRIBUTING.md
+└── LICENSE
+```
+
+## Build
+
+To produce the executables and installer locally:
 
 ```powershell
 PowerShell -ExecutionPolicy Bypass -File .\build\Build-Exe.ps1
 ```
 
-初回は PSGallery から PS2EXE を自動インストールします。出力は `build/output/` に:
+The script will install PS2EXE on first run. If Inno Setup is installed,
+a setup executable is produced in `build/output/` in addition to the
+standalone `.exe` files and source ZIPs.
 
-- `Apply-SlackFonts.exe`
-- `Restore-SlackFonts.exe`
-- `SlackFontPatch-exe.zip`
-- `SlackFontPatch-source.zip`
-
-### 新しい Release を出す
+To cut a new release, push a tag matching `v*`:
 
 ```powershell
-git tag v0.3.0
+git tag v0.5.0
 git push --tags
 ```
 
-GitHub Actions が `windows-latest` 上で `Build-Exe.ps1` を回し、生成された .exe と zip を自動的に該当 Release に添付します。
+The release workflow runs on `windows-latest`, builds all artifacts, and
+attaches them to the matching GitHub Release.
 
-## FAQ
+## Documentation
 
-### Q. Slack が起動しなくなったら？
+- [docs/how-it-works.md](docs/how-it-works.md) — implementation details
+  of the asar parser, fuse flipping, and CSS generation strategy.
+- [docs/font-recipes.md](docs/font-recipes.md) — curated combinations
+  of fonts for various use cases.
 
-`Restore.bat` をダブルクリックで元に戻ります。それでもダメな場合は Slack を再インストールしてください（ログインや設定はサーバ側にあるので失われません）。
+## Acknowledgements
 
-### Q. Slack が自動更新されると戻ってしまう
+This work builds on prior research and discussion in the community:
 
-そうです。Slack は新しいバージョンを `app-<新version>` フォルダに展開して使うようになるため、パッチも引き継がれません。`Apply.bat` をもう一度走らせれば再適用できます。
-
-タスクスケジューラに「ログオン時 → `Apply.bat`」を仕掛けておくと自動で再適用されます。
-
-### Q. Microsoft Store版だとどうなる？
-
-Store版はサンドボックス化されていて `app.asar` を直接書き換えられません。[公式インストーラ版](https://slack.com/downloads/windows)を使ってください。
-
-### Q. fuse の書き換えは安全？
-
-`EnableEmbeddedAsarIntegrityValidation` を OFF にしているだけで、Slack の通信やセキュリティ機能に手は加えていません。詳細は [`docs/how-it-works.md`](docs/how-it-works.md) のセクション 1 を参照。
-
-### Q. 会社や学校の管理PCで使っていい？
-
-`app.asar` および `slack.exe` の書き換えは Slack 公式サポート外です。情シスのポリシーをご確認の上、自己責任で使用してください。
-
-### Q. .exe を起動したら SmartScreen に止められた
-
-PS2EXE で作った署名なしの .exe なので、Windows SmartScreen が警告を出すことがあります。「詳細情報」→「実行」で続行できます。
-
-気になる場合は **`SlackFontPatch-source.zip` の方を使い、`Apply.bat` で `.ps1` を直接動かしてください**（こちらは PowerShell スクリプトなので exe としては扱われません）。
-
-### Q. 動作確認した環境は？
-
-- Windows 11 24H2
-- Slack desktop 4.50.128 (standalone installer)
-- Node.js 20.x LTS
-
-それ以外の組み合わせでも動くはずですが、報告があれば README に追加します。
-
-## トラブルシューティング
-
-「Slack のメッセージ欄に `/slackdevtools` と打ってEnter」で DevTools が開けます。Console で次を実行すれば注入の有無がわかります：
-
-```javascript
-!!document.getElementById('slack-font-patch')
-// true なら注入成功
-```
-
-`document.querySelectorAll('style')` で挿入された style 一覧も見られるので、フォント名のタイポなど CSS 側の問題を切り分けるのに便利です。
-
-## ライセンス
-
-[MIT](LICENSE)
-
-## クレジット
-
-このプロジェクトの開発過程で参考にしたもの：
-
-- [Mkassabov - Injecting CSS into the Slack App](https://mkassabov.com/projects/slack_css_patcher/writeup/)
+- [Mkassabov, *Injecting CSS into the Slack App*](https://mkassabov.com/projects/slack_css_patcher/writeup/)
 - [openark/custom-slack-css](https://github.com/openark/custom-slack-css)
-- [Slack for Windowsのフォントを変更するパッチ — ぴんくいろにっき](https://blog.hinaloe.net/2015/03/24/change-font-of-slack-for-windows/)
-- [@electron/asar](https://github.com/electron/asar) & [@electron/fuses](https://github.com/electron/fuses)
+- [hinaloe, *Slack for Windowsのフォントを変更するパッチ*](https://blog.hinaloe.net/2015/03/24/change-font-of-slack-for-windows/)
+- [@electron/asar](https://github.com/electron/asar) and
+  [@electron/fuses](https://github.com/electron/fuses), whose binary
+  formats are reimplemented here.
 
-## コントリビュート
+## License
 
-歓迎です。詳細は [`CONTRIBUTING.md`](CONTRIBUTING.md) を見てください。
-特にフォントレシピの追加と他OSへのポートはありがたいです。
+Released under the [MIT License](LICENSE).
+
+## Contributing
+
+See [CONTRIBUTING.md](CONTRIBUTING.md). Reports of macOS and Linux
+behaviour, additional font recipes, and improvements to the cross-script
+matching CSS are particularly welcome.

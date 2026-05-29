@@ -35,25 +35,31 @@ function Build-One {
         [string]$InputPs1,
         [string]$OutputExe,
         [string]$Title,
-        [string]$Description
+        [string]$Description,
+        [switch]$NeedsGui
     )
     Write-Host "==> $OutputExe"
-    Invoke-PS2EXE `
-        -InputFile   $InputPs1 `
-        -OutputFile  $OutputExe `
-        -Title       $Title `
-        -Description $Description `
-        -Company     'SlackFontPatch contributors' `
-        -Product     'SlackFontPatch' `
-        -Version     $Version `
-        -Copyright   "MIT License"
+    $args = @{
+        InputFile   = $InputPs1
+        OutputFile  = $OutputExe
+        Title       = $Title
+        Description = $Description
+        Company     = 'SlackFontPatch contributors'
+        Product     = 'SlackFontPatch'
+        Version     = $Version
+        Copyright   = "MIT License"
+    }
+    # GUI scripts need STA threading for WinForms
+    if ($NeedsGui) { $args.STA = $true }
+    Invoke-PS2EXE @args
 }
 
 Build-One `
     -InputPs1     (Join-Path $repoRoot 'Apply-SlackFonts.ps1') `
     -OutputExe    (Join-Path $outDir   'Apply-SlackFonts.exe') `
     -Title        'SlackFontPatch - Apply' `
-    -Description  'Patch Slack desktop with custom Latin/Japanese fonts'
+    -Description  'Patch Slack desktop with custom Latin/Japanese fonts' `
+    -NeedsGui
 
 Build-One `
     -InputPs1     (Join-Path $repoRoot 'Restore-SlackFonts.ps1') `
@@ -97,6 +103,20 @@ if (Test-Path $gh) { Copy-Item $gh $stageRoot -Recurse -Force }
 
 Compress-Archive -Path $stageRoot -DestinationPath $srcZip -Force
 Remove-Item $stage -Recurse -Force
+
+# --- Optionally build the Inno Setup installer ---
+$iss = Join-Path $repoRoot 'installer\SlackFontPatch.iss'
+$isccCandidates = @(
+    "${env:ProgramFiles(x86)}\Inno Setup 6\ISCC.exe",
+    "$env:ProgramFiles\Inno Setup 6\ISCC.exe"
+)
+$iscc = $isccCandidates | Where-Object { Test-Path $_ } | Select-Object -First 1
+if ($iscc -and (Test-Path $iss)) {
+    Write-Host "==> Building installer with Inno Setup"
+    & $iscc "/Q" "/DAppVersion=$Version" "/DSourceDir=$outDir" $iss
+} else {
+    Write-Host "(Inno Setup not found — skipping installer build. Install from https://jrsoftware.org/isinfo.php to enable.)" -ForegroundColor Yellow
+}
 
 Write-Host ""
 Write-Host "==========================================" -ForegroundColor Green

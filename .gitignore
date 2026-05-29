@@ -4,6 +4,9 @@ node_modules/
 dist/
 build/output/
 
+# User-generated config (created at first run)
+slackfonts.config.json
+
 # OS junk
 .DS_Store
 Thumbs.db

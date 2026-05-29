@@ -35,7 +35,11 @@ jobs:
           echo "version=$clean" >> $env:GITHUB_OUTPUT
           Write-Host "Tag=$tag  Version=$clean"
 
-      - name: Build .exe and ZIPs
+      - name: Install Inno Setup
+        shell: pwsh
+        run: choco install innosetup -y --no-progress
+
+      - name: Build .exe, installer and ZIPs
         shell: pwsh
         run: |
           ./build/Build-Exe.ps1 -Version '${{ steps.ver.outputs.version }}'
@@ -54,6 +58,7 @@ jobs:
           files: |
             build/output/Apply-SlackFonts.exe
             build/output/Restore-SlackFonts.exe
+            build/output/SlackFontPatch-Setup-*.exe
             build/output/SlackFontPatch-exe.zip
             build/output/SlackFontPatch-source.zip
 

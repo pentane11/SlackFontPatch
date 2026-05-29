@@ -1,15 +1,35 @@
-# Font recipes / フォント組み合わせ集
+# フォント組み合わせ集
 
-`Apply-SlackFonts.ps1` の `$Config` ブロックにそのまま貼って使えるレシピ集。
-PR で追加歓迎です。
+`Apply-SlackFonts.ps1` の `$Config` ブロックまたは `slackfonts.config.json`
+にそのまま貼って使えるレシピ集。Pull Request による追加を歓迎する。
 
-> 凡例: Reg = 通常字, Bold = 太字。Bold列を同じフォントにすると太字でも同じファミリが使われます。
+凡例: Reg は通常字、Bold は太字を指す。Bold 列を Reg と同一フォントに
+設定した場合、太字も同一ファミリの太字スタイルで描画される。
 
 ---
 
-## クラシック明朝 + ゴシック太字 (デフォルト)
+## 教科書体 + Times New Roman（デフォルト）
 
-論文・雑記用途。普段は游明朝、強調だけ游ゴシックでパキッと締まる。
+可読性と落ち着きを重視した混植。Windows 10 / 11 標準搭載の
+「UD デジタル 教科書体 NP」を日本語に当て、英数字を Times New Roman で
+組む構成。長文の通読に向く。
+
+```powershell
+LatinFont        = 'Times New Roman'
+LatinBoldFont    = 'Times New Roman'
+JapaneseFont     = 'UD Digi Kyokasho NP-R'
+JapaneseBoldFont = 'UD Digi Kyokasho NP-B'
+MonoFont         = 'Consolas'
+```
+
+| 用途 | Latin | Japanese |
+|---|---|---|
+| Reg | Times New Roman | UD デジタル 教科書体 NP-R |
+| Bold | Times New Roman | UD デジタル 教科書体 NP-B |
+
+## クラシック明朝 + ゴシック太字
+
+普段は游明朝、強調だけ游ゴシックに切り替えるクラシックな組み合わせ。
 
 ```powershell
 LatinFont        = 'Times New Roman'
