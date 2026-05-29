@@ -76,13 +76,33 @@ the terms of the MIT License under which this software is distributed.
 |------------------|----------------------------|----------------|
 | Windows 10 / 11  | Standalone installer       | Supported      |
 | Windows 10 / 11  | Microsoft Store package    | Not supported  |
-| macOS 12+        | `.dmg` from slack.com      | Experimental   |
+| macOS 12+        | `.dmg` from slack.com      | Supported      |
 | Debian / Ubuntu  | `.deb` from slack.com      | Experimental   |
 | Other Linux      | `/opt/slack`, snap         | Experimental   |
 
-The Windows path has been verified on Slack 4.50.x. macOS and Linux
-support is based on the same asar and fuse mechanics but has had limited
-real-world testing; contributions and bug reports are welcome.
+The Windows path has been verified on Slack 4.50.x. The macOS path has
+been verified on Apple Silicon with current Slack, which splits the
+renderer bundle into an architecture-specific asar; see the macOS notes
+below. Linux support is based on the same asar and fuse mechanics but has
+had limited real-world testing. Contributions and bug reports are welcome.
+
+### macOS notes
+
+On macOS the patcher does a little more than on Windows, because the app
+bundle is code-signed:
+
+- It patches the architecture-specific asar (`app-arm64.asar` or
+  `app-x64.asar`); the top-level `app.asar` is only a bootstrap.
+- It updates the asar header hash recorded in `Info.plist`
+  (`ElectronAsarIntegrity`) so Slack's integrity check passes.
+- It re-signs the bundle ad-hoc (`codesign --force --deep --sign -`) so
+  the hardened runtime and library validation accept the modified files.
+
+Both `codesign` and `PlistBuddy` ship with macOS, so no extra tools are
+required. The first modification of an app in `/Applications` may prompt
+for "App Management" permission for the terminal; grant it once. `Restore`
+reverts the asar, the Electron Framework fuse, and `Info.plist` from the
+automatically created `.bak` copies and re-signs.
 
 ## Downloads
 

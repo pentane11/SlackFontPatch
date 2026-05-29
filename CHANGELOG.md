@@ -6,6 +6,44 @@ Versioning follows [SemVer](https://semver.org/).
 
 ## [Unreleased]
 
+### Fixed
+- **macOS support for current Slack builds.** The patch previously failed
+  on recent Slack releases (including Apple Silicon). Several macOS-specific
+  assumptions were corrected:
+  - **Architecture-split asar.** Current Slack ships a tiny bootstrap
+    `app.asar` that only redirects to an architecture-specific
+    `app-arm64.asar` / `app-x64.asar` containing the real renderer bundle.
+    `Find-SlackInstall` now selects the asar matching the host
+    architecture and falls back to a single `app.asar` for older builds.
+  - **Fuse location.** On macOS the
+    `EnableEmbeddedAsarIntegrityValidation` fuse lives in the Electron
+    Framework binary (`Contents/Frameworks/Electron Framework.framework`),
+    not in the `Contents/MacOS/Slack` launcher stub.
+  - **asar header integrity.** Slack validates the asar header against the
+    hash recorded in `Info.plist` (`ElectronAsarIntegrity`); disabling the
+    embedded fuse is not sufficient on current builds. The patcher now
+    recomputes the modified file's per-file SHA-256 / block hashes and
+    writes the new header hash into `Info.plist`.
+  - **Code signing.** Editing the asar and framework invalidates the
+    Developer ID signature, which the hardened runtime + library
+    validation reject at launch. The bundle is now re-signed ad-hoc
+    (`codesign --force --deep --sign -`) after patching. Restore reverses
+    the framework fuse and `Info.plist` from backups and re-signs.
+  - The macOS fuse search now uses a native string scan instead of a
+    byte-by-byte loop, so it does not stall on the ~380 MB framework.
+- **Config discovery under the portable PowerShell.** `Get-AppDir` now
+  prefers `$PSScriptRoot`, so `slackfonts.config.json` is found when the
+  script is launched via the bundled `pwsh` in `.runtime/`. Previously the
+  config was looked up next to the `pwsh` host and silently ignored.
+
+### Changed
+- Default font set is now selected per operating system. Windows keeps
+  *BIZ UDP Mincho* / *Gothic* + *Consolas*; macOS defaults to
+  *Hiragino Mincho ProN* / *Hiragino Kaku Gothic* + *Menlo*, all of which
+  ship with macOS. Existing `slackfonts.config.json` files are unaffected.
+- Added Japanese-name aliases for the Hiragino families so that either the
+  English or Japanese family name resolves via `local()` on macOS.
+
 ## [0.6.0] - 2026-05-29
 
 ### Added

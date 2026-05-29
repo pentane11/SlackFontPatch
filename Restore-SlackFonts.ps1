@@ -41,6 +41,8 @@ function Find-SlackInstall {
             Label       = 'Slack.app'
             Resources   = "$app/Contents/Resources"
             PatchedFlag = "$app/Contents/.slack-font-patched"
+            Bundle      = $app
+            Framework   = "$app/Contents/Frameworks/Electron Framework.framework/Versions/A/Electron Framework"
         }
     }
     if ($onLinux) {
@@ -67,22 +69,51 @@ if (Get-Process slack -ErrorAction SilentlyContinue) {
     Start-Sleep -Seconds 2
 }
 
-$asar    = Join-Path $slack.Resources 'app.asar'
-$asarBak = "$asar.bak"
-$unp     = Join-Path $slack.Resources 'app.asar.unpacked'
-$unpBak  = "$unp.bak"
+# Restore every backed-up asar. Modern Slack splits the bundle per architecture
+# (app-arm64.asar / app-x64.asar), so match on the *.asar.bak pattern rather
+# than a single hard-coded app.asar.
+$asarBaks = Get-ChildItem -Path $slack.Resources -Filter '*.asar.bak' -File -ErrorAction SilentlyContinue
+if (-not $asarBaks) { throw "No *.asar.bak backups found under $($slack.Resources). Nothing to restore." }
 
-if (-not (Test-Path $asarBak)) { throw "Backup not found: $asarBak. Nothing to restore." }
-
-Write-Step "Restoring app.asar"
-Copy-Item $asarBak $asar -Force
-Write-Ok "Restored."
-
-if (Test-Path $unpBak) {
-    Write-Step "Restoring app.asar.unpacked"
-    if (Test-Path $unp) { Remove-Item $unp -Recurse -Force }
-    Copy-Item $unpBak $unp -Recurse -Force
+foreach ($bak in $asarBaks) {
+    $asar = $bak.FullName -replace '\.bak$',''
+    Write-Step "Restoring $([System.IO.Path]::GetFileName($asar))"
+    Copy-Item $bak.FullName $asar -Force
     Write-Ok "Restored."
+
+    $unp    = "$asar.unpacked"
+    $unpBak = "$unp.bak"
+    if (Test-Path $unpBak) {
+        Write-Step "Restoring $([System.IO.Path]::GetFileName($unp))"
+        if (Test-Path $unp) { Remove-Item $unp -Recurse -Force }
+        Copy-Item $unpBak $unp -Recurse -Force
+        Write-Ok "Restored."
+    }
+}
+
+# macOS: restore the Electron Framework binary (fuse flip) and re-sign ad-hoc so
+# the bundle's signature seals the restored contents again.
+if ($onMacOS) {
+    $fwBak = "$($slack.Framework).bak"
+    if (Test-Path $fwBak) {
+        Write-Step "Restoring Electron Framework binary"
+        Copy-Item $fwBak $slack.Framework -Force
+        Write-Ok "Restored."
+    }
+    if ($slack.Bundle) {
+        $plistBak = "$($slack.Bundle)/Contents/Info.plist.bak"
+        if (Test-Path $plistBak) {
+            Write-Step "Restoring Info.plist (asar-integrity hash)"
+            Copy-Item $plistBak "$($slack.Bundle)/Contents/Info.plist" -Force
+            Write-Ok "Restored."
+        }
+    }
+    if ($slack.Bundle) {
+        Write-Step "Re-signing Slack.app (ad-hoc)"
+        & codesign --force --deep --sign - $slack.Bundle 2>&1 | Out-Null
+        if ($LASTEXITCODE -ne 0) { Write-Host "  !! codesign exited with $LASTEXITCODE" -ForegroundColor Yellow }
+        else { Write-Ok "Re-signed (ad-hoc)." }
+    }
 }
 
 Remove-Item $slack.PatchedFlag -Force -ErrorAction SilentlyContinue

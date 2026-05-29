@@ -74,13 +74,35 @@ SlackFontPatch は、Slack デスクトップアプリに CSS を注入するこ
 |-------------------|------------------------------|---------------|
 | Windows 10 / 11   | 公式インストーラ            | 動作確認済み  |
 | Windows 10 / 11   | Microsoft Store 版          | 非対応        |
-| macOS 12 以降     | slack.com の `.dmg`         | 試験的サポート |
+| macOS 12 以降     | slack.com の `.dmg`         | 動作確認済み  |
 | Debian / Ubuntu   | slack.com の `.deb`         | 試験的サポート |
 | その他の Linux    | `/opt/slack`, snap          | 試験的サポート |
 
-Windows 環境は Slack 4.50.x で動作確認済みである。macOS および Linux
-の対応は asar と Fuse の仕組みが共通であることに基づくが、実環境での
-検証は限定的である。当該環境での動作報告・修正提案を歓迎する。
+Windows 環境は Slack 4.50.x で動作確認済みである。macOS は Apple
+Silicon 上の現行 Slack で動作確認済みである。現行 Slack はレンダラ
+バンドルをアーキテクチャ別の asar に分割しているため、後述の macOS に
+関する注記を参照のこと。Linux の対応は asar と Fuse の仕組みが共通で
+あることに基づくが、実環境での検証は限定的である。当該環境での動作
+報告・修正提案を歓迎する。
+
+### macOS に関する注記
+
+macOS ではアプリケーションバンドルがコード署名されているため、本ツールは
+Windows よりも多くの処理を行う。
+
+- アーキテクチャ別の asar（`app-arm64.asar` または `app-x64.asar`）を
+  パッチする。最上位の `app.asar` は転送専用のブートストラップである。
+- `Info.plist` に記録された asar ヘッダのハッシュ
+  （`ElectronAsarIntegrity`）を更新し、Slack の整合性チェックを通過させる。
+- ハードランタイムおよび library validation が改変後のファイルを受理
+  できるよう、バンドルを ad-hoc 署名し直す
+  （`codesign --force --deep --sign -`）。
+
+`codesign` と `PlistBuddy` は macOS に標準搭載されているため、追加の
+ツールは不要である。`/Applications` 内のアプリを初めて改変する際、
+ターミナルに対して「App 管理」権限の許可を求められる場合がある（一度
+許可すればよい）。`Restore` は自動生成された `.bak` から asar・Electron
+Framework の Fuse・`Info.plist` を復元し、再署名する。
 
 ## ダウンロード
 

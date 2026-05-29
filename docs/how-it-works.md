@@ -121,3 +121,37 @@ contextIsolation が有効でも、DOM は main world と共有なので `docume
 ## 6. 復元
 
 `.bak` で `app.asar` と `app.asar.unpacked/` のオリジナルを残してあるので、`Restore.bat` で完全に戻ります。fuse の OFF だけは戻していませんが、asar が元に戻ればハッシュは一致するため Slack の動作には影響しません (Slack 更新で新 exe になると fuse は自動で ON に戻ります)。
+
+## 7. macOS の差分
+
+macOS（特に Apple Silicon の現行 Slack）では、上記の Windows 向け前提が
+いくつか成り立たないため、追加の処理が必要です。
+
+1. **アーキ別 asar。** 現行 Slack の `Contents/Resources/app.asar` は
+   `index.js` と `package.json` だけのブートストラップで、実体は
+   `app-arm64.asar` / `app-x64.asar`（各 10 MB 前後）にあります。注入先の
+   `dist/preload.bundle.js` はこちらに含まれるため、ホストのアーキテクチャに
+   一致する asar をパッチします。
+
+2. **fuse の場所。** `EnableEmbeddedAsarIntegrityValidation` fuse は
+   `Contents/MacOS/Slack`（小さなランチャ）ではなく、
+   `Contents/Frameworks/Electron Framework.framework` 内の Electron 本体
+   バイナリ（約 380 MB）に埋め込まれています。
+
+3. **Info.plist のヘッダ整合性。** macOS では fuse を OFF にしても、
+   `Info.plist` の `ElectronAsarIntegrity` に記録された **asar ヘッダ
+   （ヘッダ JSON 文字列）の SHA-256** との照合が走り、不一致だと
+   `FATAL: Integrity check failed` で起動を拒否します。そのため本ツールは、
+   注入したファイルの per-file 整合性（内容の SHA-256 と 4 MB ブロック
+   ハッシュ）をヘッダ内で再計算し、さらにヘッダ全体の SHA-256 を
+   `Info.plist` に書き戻します。
+
+4. **コード署名。** asar と Framework を書き換えると Developer ID 署名の
+   シールが壊れ、ハードランタイム + library validation により起動できなく
+   なります。パッチ後にバンドル全体を ad-hoc 署名し直すことで
+   （`codesign --force --deep --sign -`）、本体・Framework・各ヘルパが同一
+   署名として検証を通ります。
+
+復元時は、`.bak` から asar・Electron Framework・`Info.plist` を戻したうえで
+再び ad-hoc 署名します。`codesign` と `PlistBuddy` は macOS 標準のため追加
+依存はありません。

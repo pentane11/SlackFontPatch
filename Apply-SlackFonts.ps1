@@ -41,13 +41,21 @@ function Write-Step([string]$msg)  { Write-Host "==> $msg" -ForegroundColor Cyan
 function Write-Ok([string]$msg)    { Write-Host "  OK $msg" -ForegroundColor Green }
 function Write-Warn2([string]$msg) { Write-Host "  !! $msg" -ForegroundColor Yellow }
 
+# ---------- Hashing ----------
+function Get-Sha256Hex([byte[]]$data) {
+    return [System.Convert]::ToHexString([System.Security.Cryptography.SHA256]::HashData($data)).ToLowerInvariant()
+}
+
 # ---------- Resolve where we live (works both as .ps1 and .exe) ----------
 function Get-AppDir {
+    # When run as a .ps1 (incl. via the portable pwsh in .runtime/), prefer the
+    # script's own directory. GetEntryAssembly().Location would otherwise point
+    # at the pwsh host (.runtime/), causing slackfonts.config.json to be missed.
+    if ($PSScriptRoot) { return $PSScriptRoot }
     if ([System.Reflection.Assembly]::GetEntryAssembly()) {
         $loc = [System.Reflection.Assembly]::GetEntryAssembly().Location
         if ($loc) { return [System.IO.Path]::GetDirectoryName($loc) }
     }
-    if ($PSScriptRoot) { return $PSScriptRoot }
     return (Get-Location).Path
 }
 
@@ -56,17 +64,43 @@ if (-not $ConfigPath) {
     $ConfigPath = Join-Path $AppDir 'slackfonts.config.json'
 }
 
-# ---------- Default font set ----------
-# Latin: Times New Roman (regular + bold).
-# Japanese: BIZ UDP Mincho for regular text and BIZ UDP Gothic for bold.
-# Both BIZ UDP families ship with Windows 10/11 and read smoothly in mixed
-# Latin/Japanese running text.
-$Defaults = @{
-    LatinFont        = 'Times New Roman'
-    LatinBoldFont    = 'Times New Roman'
-    JapaneseFont     = 'BIZ UDPMincho'
-    JapaneseBoldFont = 'BIZ UDPGothic'
-    MonoFont         = 'Consolas'
+# ---------- OS detection (PowerShell 5.1 lacks $IsWindows; default to Windows) ----------
+# Resolved early so the default font set below can be platform-appropriate.
+$Script:RunningOnWindows = $true
+$Script:RunningOnMacOS   = $false
+$Script:RunningOnLinux   = $false
+if ($PSVersionTable.PSVersion.Major -ge 6) {
+    $Script:RunningOnWindows = [bool]$IsWindows
+    $Script:RunningOnMacOS   = [bool]$IsMacOS
+    $Script:RunningOnLinux   = [bool]$IsLinux
+}
+
+# ---------- Default font set (per-OS) ----------
+# Latin defaults to Times New Roman, which ships on both Windows and macOS.
+# The Japanese and monospace defaults name fonts preinstalled on each platform,
+# so a first run with no slackfonts.config.json still resolves to real fonts:
+#   * Windows -> BIZ UDP Mincho / Gothic + Consolas (bundled with Windows 10/11).
+#   * macOS   -> Hiragino Mincho / Kaku Gothic + Menlo (bundled with macOS). On
+#     current macOS these families register under their Japanese names, so they
+#     are spelled that way here to match exactly.
+# The pairing keeps a mincho body with a gothic bold for an even reading rhythm
+# in mixed text. Override any field via slackfonts.config.json.
+if ($Script:RunningOnMacOS) {
+    $Defaults = @{
+        LatinFont        = 'Times New Roman'
+        LatinBoldFont    = 'Times New Roman'
+        JapaneseFont     = 'ヒラギノ明朝 ProN'   # Hiragino Mincho ProN
+        JapaneseBoldFont = 'ヒラギノ角ゴシック'    # Hiragino Kaku Gothic
+        MonoFont         = 'Menlo'
+    }
+} else {
+    $Defaults = @{
+        LatinFont        = 'Times New Roman'
+        LatinBoldFont    = 'Times New Roman'
+        JapaneseFont     = 'BIZ UDPMincho'
+        JapaneseBoldFont = 'BIZ UDPGothic'
+        MonoFont         = 'Consolas'
+    }
 }
 
 # ---------- Config load/save ----------
@@ -307,15 +341,14 @@ function Disable-AsarIntegrityFuse {
     # Target: index 4 = EnableEmbeddedAsarIntegrityValidation.
     $sentinel = [System.Text.Encoding]::ASCII.GetBytes('dL7pKGdnNz796PbbjQWNKmHXBZaB9tsX')
     $bytes = [System.IO.File]::ReadAllBytes($ExePath)
-    $found = -1
-    $max = $bytes.Length - $sentinel.Length
-    for ($i = 0; $i -le $max; $i++) {
-        $match = $true
-        for ($j = 0; $j -lt $sentinel.Length; $j++) {
-            if ($bytes[$i+$j] -ne $sentinel[$j]) { $match = $false; break }
-        }
-        if ($match) { $found = $i; break }
-    }
+    # Locate the sentinel via a native string search. The macOS Electron
+    # Framework binary is ~380 MB, so a byte-by-byte PowerShell loop would be
+    # unacceptably slow. Latin1 maps each byte 1:1 onto a char, so the char
+    # index returned by String.IndexOf equals the byte offset.
+    $haystack    = [System.Text.Encoding]::Latin1.GetString($bytes)
+    $sentinelStr = [System.Text.Encoding]::Latin1.GetString($sentinel)
+    $found       = $haystack.IndexOf($sentinelStr, [System.StringComparison]::Ordinal)
+    $haystack    = $null
     if ($found -lt 0) { throw "Could not locate Electron fuse sentinel in $ExePath" }
     $fuseIndex = 4
     $offset = $found + $sentinel.Length + 2 + $fuseIndex
@@ -386,6 +419,27 @@ function Add-BytesToAsarFile {
     _ShiftOffsets $header $threshold $appendSize
     $node.size = $targetSize + $appendSize
 
+    # Recompute the patched file's content integrity. Electron validates each
+    # file's SHA256 (and per-4 MB-block hashes) against the header, and the
+    # header in turn against Info.plist's ElectronAsarIntegrity entry. Leaving a
+    # stale hash here makes Slack die with "Integrity check failed".
+    if ($node.PSObject.Properties['integrity'] -and $node.integrity) {
+        $blockSize = [int]$node.integrity.blockSize
+        if ($blockSize -le 0) { $blockSize = 4194304 }
+        $newContent = New-Object byte[] ($targetSize + $appendSize)
+        [Array]::Copy($orig, [int]($dataStart + $targetOffset), $newContent, 0, [int]$targetSize)
+        [Array]::Copy($BytesToAppend, 0, $newContent, [int]$targetSize, [int]$appendSize)
+        $node.integrity.hash = Get-Sha256Hex $newContent
+        $blocks = New-Object System.Collections.Generic.List[string]
+        for ($p = 0; $p -lt $newContent.Length; $p += $blockSize) {
+            $len = [Math]::Min($blockSize, $newContent.Length - $p)
+            $chunk = New-Object byte[] $len
+            [Array]::Copy($newContent, $p, $chunk, 0, $len)
+            [void]$blocks.Add((Get-Sha256Hex $chunk))
+        }
+        $node.integrity.blocks = $blocks.ToArray()
+    }
+
     # Re-serialize JSON header
     $newJson = $header | ConvertTo-Json -Depth 100 -Compress
     $newJsonBytes = [System.Text.Encoding]::UTF8.GetBytes($newJson)
@@ -417,16 +471,10 @@ function Add-BytesToAsarFile {
     [Array]::Copy($headerBytes, 0, $final, 0, $headerBytes.Length)
     [Array]::Copy($newDataBytes, 0, $final, $headerBytes.Length, $newDataLen)
     [System.IO.File]::WriteAllBytes($AsarPath, $final)
-}
 
-# ---------- OS detection (PowerShell 5.1 lacks $IsWindows; default to Windows) ----------
-$Script:RunningOnWindows = $true
-$Script:RunningOnMacOS   = $false
-$Script:RunningOnLinux   = $false
-if ($PSVersionTable.PSVersion.Major -ge 6) {
-    $Script:RunningOnWindows = [bool]$IsWindows
-    $Script:RunningOnMacOS   = [bool]$IsMacOS
-    $Script:RunningOnLinux   = [bool]$IsLinux
+    # Return the SHA256 of the header JSON string — exactly the range Electron
+    # hashes for its macOS Info.plist (ElectronAsarIntegrity) check.
+    return (Get-Sha256Hex $newJsonBytes)
 }
 
 # ---------- Slack lookup (per-OS) ----------
@@ -452,12 +500,27 @@ function Find-SlackInstall {
     if ($Script:RunningOnMacOS) {
         $app = '/Applications/Slack.app'
         if (-not (Test-Path $app)) { throw "Slack.app not found in /Applications. Install Slack from https://slack.com/downloads/mac." }
+        $resDir = "$app/Contents/Resources"
+        # Modern Slack ships a tiny bootstrap app.asar that only redirects to an
+        # architecture-specific bundle (app-arm64.asar / app-x64.asar) holding
+        # the real renderer code. Pick the asar matching this Mac, and fall back
+        # to the legacy single app.asar for older builds.
+        $arch = (& uname -m).Trim()
+        $archAsar = if ($arch -eq 'arm64') { "$resDir/app-arm64.asar" } else { "$resDir/app-x64.asar" }
+        if     (Test-Path $archAsar)        { $asarPath = $archAsar }
+        elseif (Test-Path "$resDir/app.asar") { $asarPath = "$resDir/app.asar" }
+        else   { throw "No app.asar found under $resDir." }
+        # On macOS the EnableEmbeddedAsarIntegrityValidation fuse lives in the
+        # Electron Framework binary, NOT in the Contents/MacOS/Slack launcher stub.
+        $fw = "$app/Contents/Frameworks/Electron Framework.framework/Versions/A/Electron Framework"
+        $fuseBin = if (Test-Path $fw) { $fw } else { "$app/Contents/MacOS/Slack" }
         return @{
-            Label       = 'Slack.app'
-            AsarPath    = "$app/Contents/Resources/app.asar"
-            FuseExePath = "$app/Contents/MacOS/Slack"
+            Label       = "Slack.app ($([System.IO.Path]::GetFileName($asarPath)))"
+            AsarPath    = $asarPath
+            FuseExePath = $fuseBin
             PatchedFlag = "$app/Contents/.slack-font-patched"
             StartCmd    = "open `"$app`""
+            Bundle      = $app
         }
     }
     if ($Script:RunningOnLinux) {
@@ -525,6 +588,14 @@ function Build-InjectJs([hashtable]$Cfg) {
         'UD Digi Kyokasho N-B'   = 'UD デジタル 教科書体 N-B'
         'UD Digi Kyokasho NK-R'  = 'UD デジタル 教科書体 NK-R'
         'UD Digi Kyokasho NK-B'  = 'UD デジタル 教科書体 NK-B'
+        # macOS registers the Hiragino families under their Japanese names, so
+        # map the common English spellings to let either form match via local().
+        'Hiragino Sans'             = 'ヒラギノ角ゴシック'
+        'Hiragino Kaku Gothic ProN' = 'ヒラギノ角ゴシック'
+        'Hiragino Kaku Gothic Pro'  = 'ヒラギノ角ゴ Pro'
+        'Hiragino Maru Gothic ProN' = 'ヒラギノ丸ゴ ProN'
+        'Hiragino Mincho ProN'      = 'ヒラギノ明朝 ProN'
+        'Hiragino Mincho Pro'       = 'ヒラギノ明朝 Pro'
     }
 
     function _LocalChain {
@@ -620,7 +691,7 @@ Write-Step "Target: $($slack.Label)"
 $asar    = $slack.AsarPath
 $asarBak = "$asar.bak"
 $res     = Split-Path $asar -Parent
-$unp     = Join-Path $res 'app.asar.unpacked'
+$unp     = "$asar.unpacked"   # e.g. app-arm64.asar.unpacked
 $unpBak  = "$unp.bak"
 $flag    = $slack.PatchedFlag
 $exe     = $slack.FuseExePath
@@ -633,6 +704,21 @@ if ((Test-Path $flag) -and -not $force) {
 Assert-NotRunning
 
 # 1) Flip Electron asar-integrity fuse
+#    On macOS the fuse lives inside the (signed) Electron Framework binary, so
+#    back it up first to keep the fuse flip reversible via Restore.
+if ($Script:RunningOnMacOS -and -not (Test-Path "$exe.bak")) {
+    Write-Step "Backing up Electron Framework binary"
+    Copy-Item $exe "$exe.bak" -Force
+    Write-Ok "Saved: $exe.bak"
+}
+if ($Script:RunningOnMacOS -and $slack.Bundle) {
+    $plistBak = "$($slack.Bundle)/Contents/Info.plist.bak"
+    if (-not (Test-Path $plistBak)) {
+        Write-Step "Backing up Info.plist"
+        Copy-Item "$($slack.Bundle)/Contents/Info.plist" $plistBak -Force
+        Write-Ok "Saved: $plistBak"
+    }
+}
 Write-Step 'Disabling Electron asar-integrity fuse'
 Disable-AsarIntegrityFuse $exe
 
@@ -681,10 +767,43 @@ $banner  = "`n/* ===== injected by SlackFontPatch ===== */`n"
 $appendBytes = [System.Text.Encoding]::UTF8.GetBytes($banner + $snippet)
 
 Write-Step "Patching app.asar (pure PowerShell, no Node.js)"
-Add-BytesToAsarFile -AsarPath $asar -FilePathInAsar $target -BytesToAppend $appendBytes
+$newHeaderHash = Add-BytesToAsarFile -AsarPath $asar -FilePathInAsar $target -BytesToAppend $appendBytes
 Write-Ok ("Injected. Fonts: Latin={0}/{1}, JP={2}/{3}, Mono={4}" -f $cfg.LatinFont, $cfg.LatinBoldFont, $cfg.JapaneseFont, $cfg.JapaneseBoldFont, $cfg.MonoFont)
 
+# macOS: Slack validates the asar header against the hash recorded in
+# Info.plist (ElectronAsarIntegrity). Disabling the embedded fuse is not enough
+# on current builds, so point the Info.plist entry at the patched header hash.
+if ($Script:RunningOnMacOS -and $slack.Bundle -and $newHeaderHash) {
+    $plist    = "$($slack.Bundle)/Contents/Info.plist"
+    $asarName = [System.IO.Path]::GetFileName($asar)
+    $key      = "ElectronAsarIntegrity:Resources/" + $asarName + ":hash"
+    Write-Step "Updating Info.plist asar-integrity hash ($asarName)"
+    & /usr/libexec/PlistBuddy -c "Set :$key $newHeaderHash" $plist 2>&1 | Out-Null
+    if ($LASTEXITCODE -ne 0) {
+        Write-Warn2 "Could not update Info.plist ($key); Slack may fail its integrity check."
+    } else {
+        Write-Ok "Info.plist integrity hash updated."
+    }
+}
+
+# Write the patched-flag BEFORE re-signing so the file is sealed into the new
+# signature; adding it afterwards would invalidate the bundle's resource seal.
 New-Item $flag -ItemType File -Force | Out-Null
+
+# 6) macOS: editing the asar and flipping the framework fuse invalidates the
+#    Developer ID signature. Slack runs with the hardened runtime + library
+#    validation, which refuse to launch a bundle whose signature no longer
+#    seals its contents. Re-establish a valid (ad-hoc) signature so the whole
+#    bundle — main binary, framework, and helpers — validates as one identity.
+if ($Script:RunningOnMacOS -and $slack.Bundle) {
+    Write-Step "Re-signing Slack.app (ad-hoc)"
+    & codesign --force --deep --sign - $slack.Bundle 2>&1 | Out-Null
+    if ($LASTEXITCODE -ne 0) {
+        Write-Warn2 "codesign exited with code $LASTEXITCODE. Slack may refuse to launch; run Restore.command to revert."
+    } else {
+        Write-Ok "Re-signed (ad-hoc)."
+    }
+}
 Write-Host ""
 Write-Host "==========================================" -ForegroundColor Green
 Write-Host " Done. Patched $($slack.Label)."            -ForegroundColor Green
