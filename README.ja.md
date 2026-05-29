@@ -82,56 +82,65 @@ Windows 環境は Slack 4.50.x で動作確認済みである。macOS および 
 の対応は asar と Fuse の仕組みが共通であることに基づくが、実環境での
 検証は限定的である。当該環境での動作報告・修正提案を歓迎する。
 
+## ダウンロード
+
+リリース成果物は
+[github.com/maedayoshiaki/SlackFontPatch/releases/latest](https://github.com/maedayoshiaki/SlackFontPatch/releases/latest)
+に配置される。利用環境に対応するファイルを 1 つ選択する。
+
+| プラットフォーム | ファイル | 備考 |
+|---|---|---|
+| **Windows** | `SlackFontPatch-<バージョン>-Windows-Setup.exe` | Inno Setup インストーラ。スタートメニューおよびアンインストーラを生成する。管理者権限不要。 |
+| **macOS**   | `SlackFontPatch-<バージョン>-macOS.dmg`         | ディスクイメージ。マウント後、`Apply.command` をダブルクリックする。初回実行時に PowerShell 7 のポータブル版が取得される。 |
+| **Linux**   | `SlackFontPatch-<バージョン>-Linux.AppImage`    | 単一ファイル実行形式。`chmod +x` の後に実行する。初回実行時に PowerShell 7 が取得される。 |
+
+GitHub が自動生成するソースアーカイブも Releases ページから入手できる。
+
 ## インストール
 
-### Windows（推奨）
+### Windows
 
-1. [Releases ページ](https://github.com/maedayoshiaki/SlackFontPatch/releases/latest)
-   から最新のインストーラまたは `.exe` をダウンロードする。
-2. `SlackFontPatch-Setup-<バージョン>.exe` を実行するか、
-   `Apply-SlackFonts.exe` を任意のフォルダに配置する。
+1. `SlackFontPatch-<バージョン>-Windows-Setup.exe` をダウンロードする。
+2. インストーラを実行する。`%LOCALAPPDATA%\Programs\SlackFontPatch\`
+   にファイルが配置され、スタートメニューにショートカットが作成される。
 3. Slack を完全に終了する（タスクトレイ右クリック → Quit）。
-4. `Apply-SlackFonts.exe` を起動する。フォント選択ダイアログが表示される。
+4. スタートメニューから **Apply SlackFontPatch** を起動する。
 5. フォントを選択し、**Apply** を押下する。
-6. Slack を起動し、適用結果を確認する。
-
-### Windows（ソースから）
-
-リポジトリを clone して PowerShell スクリプトを直接実行する。
-
-```powershell
-git clone https://github.com/maedayoshiaki/SlackFontPatch.git
-cd SlackFontPatch
-.\Apply-SlackFonts.ps1
-```
+6. Slack を起動して結果を確認する。
 
 ### macOS
 
-PowerShell 7 が必要である。
-
-```sh
-brew install --cask powershell
-git clone https://github.com/maedayoshiaki/SlackFontPatch.git
-cd SlackFontPatch
-chmod +x Apply.sh Restore.sh
-./Apply.sh -NoUi
-```
+1. `SlackFontPatch-<バージョン>-macOS.dmg` をダウンロードして開く。
+2. ディスクイメージ内の **SlackFontPatch** フォルダを任意の場所に
+   コピーする（例: `~/Applications/`）。
+3. Slack を完全に終了する。
+4. コピー先フォルダ内の **Apply.command** をダブルクリックする。
+   Terminal が起動し、初回実行時に PowerShell 7 のポータブル版（およそ
+   80 MB）が同フォルダ内 `.runtime/` 配下にダウンロードされる。
+5. Slack を起動して結果を確認する。
 
 非 Windows プラットフォームではグラフィカルピッカーが利用できないため、
-`-NoUi` を指定したうえで、設定ファイルまたはコマンドライン引数で
-フォントを指定する。
+設定ファイルまたはコマンドライン引数でフォントを指定する。詳細は
+[設定](#設定) を参照のこと。
 
 ### Linux
 
-PowerShell 7 が必要である。インストール手順は
-[公式ドキュメント](https://learn.microsoft.com/powershell/scripting/install/installing-powershell-on-linux)
-を参照のこと。
+1. `SlackFontPatch-<バージョン>-Linux.AppImage` をダウンロードする。
+2. 実行権限を付与する: `chmod +x SlackFontPatch-<バージョン>-Linux.AppImage`
+3. Slack を完全に終了する。
+4. `./SlackFontPatch-<バージョン>-Linux.AppImage` を実行する。
+   初回実行時に PowerShell 7 が `~/.cache/slackfontpatch/runtime/` に
+   ダウンロードされる。
+5. 復元モードで実行する場合は
+   `./SlackFontPatch-<バージョン>-Linux.AppImage --restore` とする。
+
+### ソースから（全プラットフォーム）
 
 ```sh
 git clone https://github.com/maedayoshiaki/SlackFontPatch.git
 cd SlackFontPatch
-chmod +x Apply.sh Restore.sh
-./Apply.sh -NoUi
+# Windows:       powershell -ExecutionPolicy Bypass -File .\Apply-SlackFonts.ps1
+# macOS / Linux: pwsh -File ./Apply-SlackFonts.ps1
 ```
 
 ## 設定
@@ -230,7 +239,7 @@ ZIP に加えてセットアップ用 `.exe` が `build/output/` に出力され
 添付される。
 
 ```powershell
-git tag v0.5.0
+git tag v0.6.0
 git push --tags
 ```
 

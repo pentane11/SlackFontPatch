@@ -1,5 +1,5 @@
 ﻿# ============================================================
-# Restore-SlackFonts.ps1   v0.5.0
+# Restore-SlackFonts.ps1   v0.6.0
 #   Reverts the modifications made by Apply-SlackFonts.ps1.
 #   Cross-platform: Windows, macOS, and Linux.
 #   The Electron fuse flip is not reversed: once the asar

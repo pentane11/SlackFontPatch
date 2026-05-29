@@ -7,7 +7,7 @@ on:
   workflow_dispatch:
     inputs:
       version:
-        description: 'Version tag (e.g. v0.3.0). Used for the build version metadata.'
+        description: 'Version tag (e.g. v0.6.0).'
         required: true
         default: 'v0.0.0-dev'
 
@@ -15,11 +15,13 @@ permissions:
   contents: write
 
 jobs:
-  build-and-release:
+  # ----------------------------------------------------------------
+  # Windows: Inno Setup .exe
+  # ----------------------------------------------------------------
+  build-windows:
     runs-on: windows-latest
     steps:
-      - name: Checkout
-        uses: actions/checkout@v4
+      - uses: actions/checkout@v4
 
       - name: Resolve version
         id: ver
@@ -33,38 +35,123 @@ jobs:
           $clean = $tag -replace '^v',''
           echo "tag=$tag"     >> $env:GITHUB_OUTPUT
           echo "version=$clean" >> $env:GITHUB_OUTPUT
-          Write-Host "Tag=$tag  Version=$clean"
 
       - name: Install Inno Setup
         shell: pwsh
         run: choco install innosetup -y --no-progress
 
-      - name: Build .exe, installer and ZIPs
+      - name: Build Windows installer
         shell: pwsh
-        run: |
-          ./build/Build-Exe.ps1 -Version '${{ steps.ver.outputs.version }}'
+        run: ./build/Build-Exe.ps1 -Version '${{ steps.ver.outputs.version }}'
 
-      - name: List build output
-        shell: pwsh
-        run: Get-ChildItem build/output -File | Format-Table -AutoSize
+      - uses: actions/upload-artifact@v4
+        with:
+          name: windows
+          path: build/output/SlackFontPatch-*-Windows-Setup.exe
+          if-no-files-found: error
+
+  # ----------------------------------------------------------------
+  # macOS: .dmg
+  # ----------------------------------------------------------------
+  build-macos:
+    runs-on: macos-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Resolve version
+        id: ver
+        shell: bash
+        run: |
+          if [[ "${GITHUB_REF}" == refs/tags/* ]]; then
+            tag="${GITHUB_REF#refs/tags/}"
+          else
+            tag="${{ github.event.inputs.version }}"
+          fi
+          clean="${tag#v}"
+          echo "tag=$tag"       >> "$GITHUB_OUTPUT"
+          echo "version=$clean" >> "$GITHUB_OUTPUT"
+
+      - name: Build macOS dmg
+        run: |
+          chmod +x build/build-macos.sh
+          ./build/build-macos.sh '${{ steps.ver.outputs.version }}'
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: macos
+          path: build/output/SlackFontPatch-*-macOS.dmg
+          if-no-files-found: error
+
+  # ----------------------------------------------------------------
+  # Linux: .AppImage
+  # ----------------------------------------------------------------
+  build-linux:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Install appimagetool
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y libfuse2 file
+          wget -q https://github.com/AppImage/appimagetool/releases/download/continuous/appimagetool-x86_64.AppImage \
+              -O /tmp/appimagetool
+          chmod +x /tmp/appimagetool
+          sudo mv /tmp/appimagetool /usr/local/bin/appimagetool
+
+      - name: Resolve version
+        id: ver
+        shell: bash
+        run: |
+          if [[ "${GITHUB_REF}" == refs/tags/* ]]; then
+            tag="${GITHUB_REF#refs/tags/}"
+          else
+            tag="${{ github.event.inputs.version }}"
+          fi
+          clean="${tag#v}"
+          echo "tag=$tag"       >> "$GITHUB_OUTPUT"
+          echo "version=$clean" >> "$GITHUB_OUTPUT"
+
+      - name: Build Linux AppImage
+        run: |
+          chmod +x build/build-linux.sh
+          ./build/build-linux.sh '${{ steps.ver.outputs.version }}'
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: linux
+          path: build/output/SlackFontPatch-*-Linux.AppImage
+          if-no-files-found: error
+
+  # ----------------------------------------------------------------
+  # Release: collect artefacts and attach to a GitHub Release
+  # ----------------------------------------------------------------
+  release:
+    needs: [build-windows, build-macos, build-linux]
+    runs-on: ubuntu-latest
+    if: startsWith(github.ref, 'refs/tags/')
+    steps:
+      - name: Resolve tag
+        id: ver
+        shell: bash
+        run: |
+          tag="${GITHUB_REF#refs/tags/}"
+          echo "tag=$tag" >> "$GITHUB_OUTPUT"
+
+      - uses: actions/download-artifact@v4
+        with:
+          path: artifacts
+
+      - name: List artefacts
+        run: ls -la artifacts/*/
 
       - name: Create GitHub Release
-        if: startsWith(github.ref, 'refs/tags/')
         uses: softprops/action-gh-release@v2
         with:
           tag_name: ${{ steps.ver.outputs.tag }}
           name: ${{ steps.ver.outputs.tag }}
           generate_release_notes: true
           files: |
-            build/output/Apply-SlackFonts.exe
-            build/output/Restore-SlackFonts.exe
-            build/output/SlackFontPatch-Setup-*.exe
-            build/output/SlackFontPatch-exe.zip
-            build/output/SlackFontPatch-source.zip
-
-      - name: Upload artifacts (manual run)
-        if: github.event_name == 'workflow_dispatch'
-        uses: actions/upload-artifact@v4
-        with:
-          name: SlackFontPatch-${{ steps.ver.outputs.version }}
-          path: build/output/*
+            artifacts/windows/*
+            artifacts/macos/*
+            artifacts/linux/*

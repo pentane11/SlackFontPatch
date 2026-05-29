@@ -3,7 +3,7 @@
 ;   "C:\Program Files (x86)\Inno Setup 6\ISCC.exe" /Q installer/SlackFontPatch.iss
 ;
 ; Inputs (defined via /D on the command line, or fall back to defaults):
-;   AppVersion   — semantic version, e.g. 0.5.0
+;   AppVersion   — semantic version, e.g. 0.6.0
 ;   SourceDir    — directory containing Apply-SlackFonts.exe etc. (default: build/output)
 
 #ifndef AppVersion
@@ -27,7 +27,7 @@ DefaultGroupName=SlackFontPatch
 DisableProgramGroupPage=yes
 UninstallDisplayIcon={app}\Apply-SlackFonts.exe
 OutputDir=..\build\output
-OutputBaseFilename=SlackFontPatch-Setup-{#AppVersion}
+OutputBaseFilename=SlackFontPatch-{#AppVersion}-Windows-Setup
 Compression=lzma2/ultra
 SolidCompression=yes
 PrivilegesRequired=lowest

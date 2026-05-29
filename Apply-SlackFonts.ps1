@@ -1,5 +1,5 @@
 ﻿# ============================================================
-# Apply-SlackFonts.ps1   v0.5.0
+# Apply-SlackFonts.ps1   v0.6.0
 #
 #   Cross-platform font customizer for the Slack desktop client.
 #   Supports Windows (standalone installer), macOS, and Linux.
@@ -118,7 +118,7 @@ public static extern bool SetProcessDPIAware();
     $xamlText = @'
 <Window xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
         xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
-        Title="SlackFontPatch v0.5.0"
+        Title="SlackFontPatch v0.6.0"
         Width="660" Height="640"
         WindowStartupLocation="CenterScreen"
         ResizeMode="NoResize"

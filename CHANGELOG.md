@@ -6,7 +6,7 @@ Versioning follows [SemVer](https://semver.org/).
 
 ## [Unreleased]
 
-## [0.5.0] - 2026-05-29
+## [0.6.0] - 2026-05-29
 
 ### Added
 - **Cross-platform support.** The Apply and Restore scripts now detect
@@ -36,6 +36,19 @@ Versioning follows [SemVer](https://semver.org/).
 - "Re-apply even if already patched" checkbox defaults to *checked* in
   the interactive picker. Users who open the GUI intend to apply
   immediately; the checkbox can still be unchecked manually.
+- Release artefacts are now native executable formats per platform:
+  - Windows: `SlackFontPatch-<ver>-Windows-Setup.exe` (Inno Setup)
+  - macOS: `SlackFontPatch-<ver>-macOS.dmg`
+  - Linux: `SlackFontPatch-<ver>-Linux.AppImage`
+- `Apply.sh` / `Restore.sh` self-bootstrap PowerShell 7. If `pwsh` is
+  not already on PATH, the launcher downloads the official portable
+  build from the PowerShell GitHub release on first run and caches it
+  under `.runtime/` (macOS, bundled inside the .dmg) or
+  `~/.cache/slackfontpatch/runtime/` (Linux AppImage). End users no
+  longer need to install PowerShell manually.
+- CI release workflow now builds on three runners in parallel
+  (`windows-latest`, `macos-latest`, `ubuntu-latest`) and assembles the
+  native artefacts in a final release job.
 - Documentation rewritten in formal register for both English and
   Japanese editions.
 - `CONTRIBUTING.md` revised with explicit tone guidance and
