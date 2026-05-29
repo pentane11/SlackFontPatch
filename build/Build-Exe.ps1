@@ -1,4 +1,4 @@
-# ============================================================
+﻿# ============================================================
 # build/Build-Exe.ps1
 #   Compile Apply-SlackFonts.ps1 and Restore-SlackFonts.ps1
 #   to standalone .exe files using PS2EXE.

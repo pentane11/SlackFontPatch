@@ -8,24 +8,24 @@
 
 ---
 
-## 教科書体 + Times New Roman（デフォルト）
+## 教科書体相当 + Times New Roman（デフォルト）
 
 可読性と落ち着きを重視した混植。Windows 10 / 11 標準搭載の
-「UD デジタル 教科書体 NP」を日本語に当て、英数字を Times New Roman で
-組む構成。長文の通読に向く。
+「BIZ UDP 明朝」を本文に、「BIZ UDP ゴシック」を太字に当て、英数字を
+Times New Roman で組む構成。長文の通読に向く。
 
 ```powershell
 LatinFont        = 'Times New Roman'
 LatinBoldFont    = 'Times New Roman'
-JapaneseFont     = 'UD Digi Kyokasho NP-R'
-JapaneseBoldFont = 'UD Digi Kyokasho NP-B'
+JapaneseFont     = 'BIZ UDPMincho'
+JapaneseBoldFont = 'BIZ UDPGothic'
 MonoFont         = 'Consolas'
 ```
 
 | 用途 | Latin | Japanese |
 |---|---|---|
-| Reg | Times New Roman | UD デジタル 教科書体 NP-R |
-| Bold | Times New Roman | UD デジタル 教科書体 NP-B |
+| Reg | Times New Roman | BIZ UDP 明朝 |
+| Bold | Times New Roman | BIZ UDP ゴシック |
 
 ## クラシック明朝 + ゴシック太字
 

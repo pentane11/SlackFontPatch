@@ -1,4 +1,4 @@
-# ============================================================
+﻿# ============================================================
 # Apply-SlackFonts.ps1   v0.5.0
 #
 #   Cross-platform font customizer for the Slack desktop client.
@@ -58,13 +58,14 @@ if (-not $ConfigPath) {
 
 # ---------- Default font set ----------
 # Latin: Times New Roman (regular + bold).
-# Japanese: UD Digi Kyokasho NP (textbook-style typeface bundled with
-# Windows 10/11). The -R suffix denotes the regular weight; -B denotes bold.
+# Japanese: BIZ UDP Mincho for regular text and BIZ UDP Gothic for bold.
+# Both BIZ UDP families ship with Windows 10/11 and read smoothly in mixed
+# Latin/Japanese running text.
 $Defaults = @{
     LatinFont        = 'Times New Roman'
     LatinBoldFont    = 'Times New Roman'
-    JapaneseFont     = 'UD Digi Kyokasho NP-R'
-    JapaneseBoldFont = 'UD Digi Kyokasho NP-B'
+    JapaneseFont     = 'BIZ UDPMincho'
+    JapaneseBoldFont = 'BIZ UDPGothic'
     MonoFont         = 'Consolas'
 }
 
@@ -89,159 +90,212 @@ function Save-Config([string]$path, [hashtable]$cfg) {
     $cfg | ConvertTo-Json | Set-Content -Path $path -Encoding UTF8
 }
 
-# ---------- WinForms font picker GUI ----------
+# ---------- WPF font picker GUI ----------
+# WPF (XAML) is used instead of WinForms because its vector-based layout
+# and DirectWrite text rendering remain crisp at any DPI scale, and its
+# device-independent units (DIPs) keep the layout proportional.
 function Show-FontPickerGui {
     param([hashtable]$Initial, [bool]$ForceCheckedInitial)
-    Add-Type -AssemblyName System.Windows.Forms | Out-Null
-    Add-Type -AssemblyName System.Drawing       | Out-Null
-    [System.Windows.Forms.Application]::EnableVisualStyles()
 
-    $form = New-Object System.Windows.Forms.Form
-    $form.Text = 'SlackFontPatch v0.4.0'
-    $form.ClientSize = New-Object System.Drawing.Size(540, 520)
-    $form.StartPosition = 'CenterScreen'
-    $form.FormBorderStyle = 'FixedDialog'
-    $form.MaximizeBox = $false
-    $form.MinimizeBox = $false
-    $form.Font = New-Object System.Drawing.Font('Segoe UI', 9)
+    Add-Type -AssemblyName PresentationFramework | Out-Null
+    Add-Type -AssemblyName PresentationCore      | Out-Null
+    Add-Type -AssemblyName WindowsBase           | Out-Null
+    Add-Type -AssemblyName System.Xaml           | Out-Null
 
-    $y = 18
+    # Opt the process in to per-monitor DPI awareness so WPF can use its
+    # native DIP system without Windows bitmap-stretching the output.
+    if (-not ('Native.DpiAware2' -as [type])) {
+        Add-Type -Namespace Native -Name DpiAware2 -MemberDefinition @'
+[System.Runtime.InteropServices.DllImport("shcore.dll")]
+public static extern int SetProcessDpiAwareness(int value);
+[System.Runtime.InteropServices.DllImport("user32.dll")]
+public static extern bool SetProcessDPIAware();
+'@
+    }
+    try   { [void][Native.DpiAware2]::SetProcessDpiAwareness(2) }  # PerMonitor
+    catch { try { [void][Native.DpiAware2]::SetProcessDPIAware() } catch {} }
 
-    $title = New-Object System.Windows.Forms.Label
-    $title.Text = 'Pick fonts for Slack'
-    $title.Location = New-Object System.Drawing.Point(20, $y)
-    $title.Size     = New-Object System.Drawing.Size(500, 24)
-    $title.Font     = New-Object System.Drawing.Font('Segoe UI', 13, [System.Drawing.FontStyle]::Bold)
-    $form.Controls.Add($title)
-    $y += 30
+    $xamlText = @'
+<Window xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        Title="SlackFontPatch v0.5.0"
+        Width="660" Height="640"
+        WindowStartupLocation="CenterScreen"
+        ResizeMode="NoResize"
+        Background="#F7F7F8"
+        FontFamily="Segoe UI" FontSize="13"
+        SnapsToDevicePixels="True"
+        UseLayoutRounding="True"
+        TextOptions.TextFormattingMode="Display"
+        TextOptions.TextRenderingMode="ClearType">
+    <Window.Resources>
+        <Style TargetType="TextBlock">
+            <Setter Property="VerticalAlignment" Value="Center"/>
+        </Style>
+        <Style TargetType="ComboBox">
+            <Setter Property="Height" Value="30"/>
+            <Setter Property="Padding" Value="6,2"/>
+            <Setter Property="VerticalContentAlignment" Value="Center"/>
+            <Setter Property="IsEditable" Value="True"/>
+            <Setter Property="IsTextSearchEnabled" Value="True"/>
+            <Setter Property="StaysOpenOnEdit" Value="True"/>
+        </Style>
+        <Style TargetType="Button">
+            <Setter Property="MinWidth" Value="110"/>
+            <Setter Property="Height" Value="34"/>
+            <Setter Property="Padding" Value="10,2"/>
+            <Setter Property="FontSize" Value="13"/>
+        </Style>
+    </Window.Resources>
 
-    $subtitle = New-Object System.Windows.Forms.Label
-    $subtitle.Text = 'Latin / Japanese / Code blocks can each use a different family. Bold variants are independent.'
-    $subtitle.Location = New-Object System.Drawing.Point(20, $y)
-    $subtitle.Size     = New-Object System.Drawing.Size(500, 32)
-    $subtitle.ForeColor = [System.Drawing.Color]::DimGray
-    $form.Controls.Add($subtitle)
-    $y += 40
+    <Grid Margin="26,22,26,18">
+        <Grid.RowDefinitions>
+            <RowDefinition Height="Auto"/>
+            <RowDefinition Height="Auto"/>
+            <RowDefinition Height="Auto"/>
+            <RowDefinition Height="Auto"/>
+            <RowDefinition Height="*"/>
+            <RowDefinition Height="Auto"/>
+        </Grid.RowDefinitions>
 
-    $allFontNames = [System.Drawing.FontFamily]::Families | ForEach-Object { $_.Name }
-    $combos = @{}
+        <TextBlock Grid.Row="0" Text="Pick fonts for Slack"
+                   FontSize="22" FontWeight="SemiBold" Margin="0,0,0,4"/>
+        <TextBlock Grid.Row="1"
+                   Text="Latin, Japanese, and code blocks can each use a different typeface. Bold variants are independent."
+                   Foreground="#666" TextWrapping="Wrap" Margin="0,0,0,18"/>
 
-    $fieldDefs = @(
-        @{ Key='LatinFont';        Caption='English (regular):';  Default=$Initial.LatinFont }
-        @{ Key='LatinBoldFont';    Caption='English (bold):';     Default=$Initial.LatinBoldFont }
-        @{ Key='JapaneseFont';     Caption='Japanese (regular):'; Default=$Initial.JapaneseFont }
-        @{ Key='JapaneseBoldFont'; Caption='Japanese (bold):';    Default=$Initial.JapaneseBoldFont }
-        @{ Key='MonoFont';         Caption='Code / monospace:';   Default=$Initial.MonoFont }
-    )
+        <Grid Grid.Row="2" Margin="0,0,0,16">
+            <Grid.RowDefinitions>
+                <RowDefinition Height="Auto"/>
+                <RowDefinition Height="Auto"/>
+                <RowDefinition Height="Auto"/>
+                <RowDefinition Height="Auto"/>
+                <RowDefinition Height="Auto"/>
+            </Grid.RowDefinitions>
+            <Grid.ColumnDefinitions>
+                <ColumnDefinition Width="195"/>
+                <ColumnDefinition Width="*"/>
+            </Grid.ColumnDefinitions>
 
-    foreach ($f in $fieldDefs) {
-        $lbl = New-Object System.Windows.Forms.Label
-        $lbl.Text = $f.Caption
-        $lbl.Location = New-Object System.Drawing.Point(20, $y)
-        $lbl.Size     = New-Object System.Drawing.Size(170, 22)
-        $lbl.TextAlign = 'MiddleLeft'
-        $form.Controls.Add($lbl)
+            <TextBlock Grid.Row="0" Grid.Column="0" Text="English (regular):"  Margin="0,6,12,6"/>
+            <ComboBox  Grid.Row="0" Grid.Column="1" x:Name="CbLatin"           Margin="0,6,0,6"/>
+            <TextBlock Grid.Row="1" Grid.Column="0" Text="English (bold):"     Margin="0,6,12,6"/>
+            <ComboBox  Grid.Row="1" Grid.Column="1" x:Name="CbLatinBold"       Margin="0,6,0,6"/>
+            <TextBlock Grid.Row="2" Grid.Column="0" Text="Japanese (regular):" Margin="0,6,12,6"/>
+            <ComboBox  Grid.Row="2" Grid.Column="1" x:Name="CbJp"              Margin="0,6,0,6"/>
+            <TextBlock Grid.Row="3" Grid.Column="0" Text="Japanese (bold):"    Margin="0,6,12,6"/>
+            <ComboBox  Grid.Row="3" Grid.Column="1" x:Name="CbJpBold"          Margin="0,6,0,6"/>
+            <TextBlock Grid.Row="4" Grid.Column="0" Text="Code / monospace:"   Margin="0,6,12,6"/>
+            <ComboBox  Grid.Row="4" Grid.Column="1" x:Name="CbMono"            Margin="0,6,0,6"/>
+        </Grid>
 
-        $cb = New-Object System.Windows.Forms.ComboBox
-        $cb.Location = New-Object System.Drawing.Point(195, $y)
-        $cb.Size     = New-Object System.Drawing.Size(325, 22)
-        $cb.DropDownStyle = 'DropDown'
-        $cb.AutoCompleteMode = 'SuggestAppend'
-        $cb.AutoCompleteSource = 'ListItems'
-        $cb.Items.AddRange($allFontNames)
-        $cb.Text = $f.Default
-        $form.Controls.Add($cb)
-        $combos[$f.Key] = $cb
-        $y += 32
+        <TextBlock Grid.Row="3" Text="Preview" Foreground="#666" FontSize="12" Margin="0,0,0,6"/>
+
+        <Border Grid.Row="4" BorderBrush="#DDD" BorderThickness="1"
+                Background="White" CornerRadius="4" Padding="16,12">
+            <StackPanel>
+                <TextBlock x:Name="PvLatin"     Text="The quick brown fox jumps over the lazy dog 0123" FontSize="15" Margin="0,2"/>
+                <TextBlock x:Name="PvLatinBold" Text="BOLD: The quick brown fox jumps 0123"             FontSize="15" FontWeight="Bold" Margin="0,2"/>
+                <TextBlock x:Name="PvJp"        Text="いろはにほへと ちりぬるを わかよたれそ 漢字混じり 0123" FontSize="15" Margin="0,2"/>
+                <TextBlock x:Name="PvJpBold"    Text="太字: いろはにほへと 漢字混じり"                  FontSize="15" FontWeight="Bold" Margin="0,2"/>
+                <TextBlock x:Name="PvMono"      Text="code: const x = 42;  // monospace"                FontSize="13" Margin="0,4,0,0"/>
+            </StackPanel>
+        </Border>
+
+        <Grid Grid.Row="5" Margin="0,18,0,0">
+            <Grid.ColumnDefinitions>
+                <ColumnDefinition Width="*"/>
+                <ColumnDefinition Width="Auto"/>
+                <ColumnDefinition Width="Auto"/>
+            </Grid.ColumnDefinitions>
+            <CheckBox Grid.Column="0" x:Name="ChkForce"
+                      Content="Re-apply even if already patched (Force)"
+                      VerticalAlignment="Center"/>
+            <Button   Grid.Column="1" x:Name="BtnApply" Content="Apply"
+                      Margin="8,0,0,0" IsDefault="True"
+                      Background="#1264A3" Foreground="White" BorderBrush="#0B5A93"/>
+            <Button   Grid.Column="2" x:Name="BtnCancel" Content="Cancel"
+                      Margin="8,0,0,0" IsCancel="True"/>
+        </Grid>
+    </Grid>
+</Window>
+'@
+
+    $reader = New-Object System.Xml.XmlNodeReader ([xml]$xamlText)
+    $window = [Windows.Markup.XamlReader]::Load($reader)
+
+    # Resolve named controls
+    $cbLatin     = $window.FindName('CbLatin')
+    $cbLatinBold = $window.FindName('CbLatinBold')
+    $cbJp        = $window.FindName('CbJp')
+    $cbJpBold    = $window.FindName('CbJpBold')
+    $cbMono      = $window.FindName('CbMono')
+    $pvLatin     = $window.FindName('PvLatin')
+    $pvLatinBold = $window.FindName('PvLatinBold')
+    $pvJp        = $window.FindName('PvJp')
+    $pvJpBold    = $window.FindName('PvJpBold')
+    $pvMono      = $window.FindName('PvMono')
+    $chkForce    = $window.FindName('ChkForce')
+    $btnApply    = $window.FindName('BtnApply')
+    $btnCancel   = $window.FindName('BtnCancel')
+
+    # Populate font lists (WPF SystemFontFamilies — vector-aware, no GDI weirdness)
+    $allFontNames = [System.Windows.Media.Fonts]::SystemFontFamilies |
+                    ForEach-Object { $_.Source } | Sort-Object
+    foreach ($cb in @($cbLatin, $cbLatinBold, $cbJp, $cbJpBold, $cbMono)) {
+        $cb.ItemsSource = $allFontNames
     }
 
-    $y += 8
-    $previewLabel = New-Object System.Windows.Forms.Label
-    $previewLabel.Text = 'Preview:'
-    $previewLabel.Location = New-Object System.Drawing.Point(20, $y)
-    $previewLabel.Size     = New-Object System.Drawing.Size(120, 20)
-    $form.Controls.Add($previewLabel)
-    $y += 22
+    $cbLatin.Text       = $Initial.LatinFont
+    $cbLatinBold.Text   = $Initial.LatinBoldFont
+    $cbJp.Text          = $Initial.JapaneseFont
+    $cbJpBold.Text      = $Initial.JapaneseBoldFont
+    $cbMono.Text        = $Initial.MonoFont
+    $chkForce.IsChecked = $ForceCheckedInitial
 
-    $previewPanel = New-Object System.Windows.Forms.Panel
-    $previewPanel.Location = New-Object System.Drawing.Point(20, $y)
-    $previewPanel.Size     = New-Object System.Drawing.Size(500, 130)
-    $previewPanel.BorderStyle = 'FixedSingle'
-    $previewPanel.BackColor = [System.Drawing.Color]::White
-    $form.Controls.Add($previewPanel)
-
-    $previewLines = @(
-        @{ Top=  4; Text='The quick brown fox jumps over the lazy dog 0123';  ComboKey='LatinFont';        Bold=$false }
-        @{ Top= 28; Text='BOLD: The quick brown fox jumps 0123';              ComboKey='LatinBoldFont';    Bold=$true  }
-        @{ Top= 52; Text='いろはにほへと ちりぬるを わかよたれそ 漢字混じり 0123'; ComboKey='JapaneseFont';     Bold=$false }
-        @{ Top= 76; Text='太字: いろはにほへと 漢字混じり';                    ComboKey='JapaneseBoldFont'; Bold=$true  }
-        @{ Top=100; Text='code: const x = 42;  // モノスペース';              ComboKey='MonoFont';         Bold=$false }
-    )
-
-    $previewLabels = @{}
-    foreach ($pl in $previewLines) {
-        $l = New-Object System.Windows.Forms.Label
-        $l.Text = $pl.Text
-        $l.Location = New-Object System.Drawing.Point(8, $pl.Top)
-        $l.Size     = New-Object System.Drawing.Size(484, 24)
-        $l.AutoEllipsis = $true
-        $previewPanel.Controls.Add($l)
-        $previewLabels[$pl.ComboKey] = @{ Label=$l; Bold=$pl.Bold }
+    $previewMap = @{
+        $cbLatin     = $pvLatin
+        $cbLatinBold = $pvLatinBold
+        $cbJp        = $pvJp
+        $cbJpBold    = $pvJpBold
+        $cbMono      = $pvMono
     }
 
     $updatePreview = {
-        foreach ($k in $previewLabels.Keys) {
+        foreach ($entry in $previewMap.GetEnumerator()) {
             try {
-                $entry = $previewLabels[$k]
-                $name  = $combos[$k].Text
-                if (-not $name) { continue }
-                $style = if ($entry.Bold) { [System.Drawing.FontStyle]::Bold } else { [System.Drawing.FontStyle]::Regular }
-                $size  = if ($k -eq 'MonoFont') { 10 } else { 11 }
-                $entry.Label.Font = New-Object System.Drawing.Font($name, $size, $style)
+                $name = $entry.Key.Text
+                if ([string]::IsNullOrWhiteSpace($name)) { continue }
+                $entry.Value.FontFamily = New-Object System.Windows.Media.FontFamily $name
             } catch {}
         }
-    }
+    }.GetNewClosure()
     & $updatePreview
-    foreach ($cb in $combos.Values) {
-        $cb.Add_TextChanged($updatePreview)
-        $cb.Add_SelectedIndexChanged($updatePreview)
+
+    foreach ($cb in @($cbLatin, $cbLatinBold, $cbJp, $cbJpBold, $cbMono)) {
+        $cb.add_SelectionChanged($updatePreview)
+        # Live update while typing in the editable text box
+        $cb.add_Loaded({
+            param($sender, $eventArgs)
+            $tb = $sender.Template.FindName('PART_EditableTextBox', $sender)
+            if ($tb) { $tb.add_TextChanged($updatePreview) }
+        })
     }
 
-    $y += 140
-    $chkForce = New-Object System.Windows.Forms.CheckBox
-    $chkForce.Text = 'Re-apply even if already patched (Force)'
-    $chkForce.Location = New-Object System.Drawing.Point(20, $y)
-    $chkForce.Size     = New-Object System.Drawing.Size(320, 22)
-    $chkForce.Checked = $ForceCheckedInitial
-    $form.Controls.Add($chkForce)
+    $btnApply.add_Click({  $window.DialogResult = $true;  $window.Close() })
+    $btnCancel.add_Click({ $window.DialogResult = $false; $window.Close() })
 
-    $btnApply = New-Object System.Windows.Forms.Button
-    $btnApply.Text = 'Apply'
-    $btnApply.Size = New-Object System.Drawing.Size(95, 32)
-    $btnApply.Location = New-Object System.Drawing.Point(330, ($y - 5))
-    $btnApply.DialogResult = 'OK'
-    $form.Controls.Add($btnApply)
-    $form.AcceptButton = $btnApply
-
-    $btnCancel = New-Object System.Windows.Forms.Button
-    $btnCancel.Text = 'Cancel'
-    $btnCancel.Size = New-Object System.Drawing.Size(95, 32)
-    $btnCancel.Location = New-Object System.Drawing.Point(430, ($y - 5))
-    $btnCancel.DialogResult = 'Cancel'
-    $form.Controls.Add($btnCancel)
-    $form.CancelButton = $btnCancel
-
-    $result = $form.ShowDialog()
-    if ($result -ne [System.Windows.Forms.DialogResult]::OK) { return $null }
+    $result = $window.ShowDialog()
+    if ($result -ne $true) { return $null }
     return @{
         Config = @{
-            LatinFont        = $combos.LatinFont.Text
-            LatinBoldFont    = $combos.LatinBoldFont.Text
-            JapaneseFont     = $combos.JapaneseFont.Text
-            JapaneseBoldFont = $combos.JapaneseBoldFont.Text
-            MonoFont         = $combos.MonoFont.Text
+            LatinFont        = $cbLatin.Text
+            LatinBoldFont    = $cbLatinBold.Text
+            JapaneseFont     = $cbJp.Text
+            JapaneseBoldFont = $cbJpBold.Text
+            MonoFont         = $cbMono.Text
         }
-        Force = [bool]$chkForce.Checked
+        Force = [bool]$chkForce.IsChecked
     }
 }
 
@@ -545,9 +599,11 @@ foreach ($key in @('LatinFont','LatinBoldFont','JapaneseFont','JapaneseBoldFont'
 }
 $force = [bool]$Force
 
-# Show GUI unless suppressed (Windows only — other platforms use CLI/config)
+# Show GUI unless suppressed (Windows only — other platforms use CLI/config).
+# In interactive mode the user opens the picker to apply now, so the Force
+# checkbox is pre-checked by default; it can still be unchecked manually.
 if (-not $NoUi -and $Script:RunningOnWindows) {
-    $gui = Show-FontPickerGui -Initial $cfg -ForceCheckedInitial $force
+    $gui = Show-FontPickerGui -Initial $cfg -ForceCheckedInitial $true
     if (-not $gui) { Write-Host 'Cancelled.' -ForegroundColor Yellow; return }
     $cfg   = $gui.Config
     $force = $gui.Force

@@ -164,16 +164,17 @@ takes priority):
 {
   "LatinFont": "Times New Roman",
   "LatinBoldFont": "Times New Roman",
-  "JapaneseFont": "UD Digi Kyokasho NP-R",
-  "JapaneseBoldFont": "UD Digi Kyokasho NP-B",
+  "JapaneseFont": "BIZ UDPMincho",
+  "JapaneseBoldFont": "BIZ UDPGothic",
   "MonoFont": "Consolas"
 }
 ```
 
-The defaults pair Times New Roman with the *UD Digital Kyokasho NP*
-textbook-style Japanese typeface bundled with Windows 10 and 11. This
-combination was selected for legibility in mixed Latin-Japanese text;
-other pairings can be configured freely.
+The defaults pair Times New Roman with the *BIZ UDP Mincho / Gothic*
+families bundled with Windows 10 and 11. The Mincho serif face is used
+for body text and the Gothic sans-serif face is used for emphasis, which
+yields a calm reading rhythm in mixed Latin-Japanese running text. Other
+pairings can be configured freely.
 
 Distributing a preconfigured `slackfonts.config.json` alongside the
 executable allows administrators to define a default font set for their

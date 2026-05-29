@@ -162,15 +162,16 @@ chmod +x Apply.sh Restore.sh
 {
   "LatinFont": "Times New Roman",
   "LatinBoldFont": "Times New Roman",
-  "JapaneseFont": "UD Digi Kyokasho NP-R",
-  "JapaneseBoldFont": "UD Digi Kyokasho NP-B",
+  "JapaneseFont": "BIZ UDPMincho",
+  "JapaneseBoldFont": "BIZ UDPGothic",
   "MonoFont": "Consolas"
 }
 ```
 
 既定値として、Times New Roman と Windows 10 / 11 に標準搭載されている
-教科書体「UD デジタル 教科書体 NP」を組み合わせている。日英混植の
-可読性を重視した組み合わせであり、用途に応じて自由に変更できる。
+「BIZ UDP 明朝 / ゴシック」を組み合わせている。本文を明朝、強調部を
+ゴシックとすることで日英混植時の読書リズムが整う構成であり、用途に
+応じて自由に変更できる。
 
 組織の標準設定として配布する場合は、構成済みの
 `slackfonts.config.json` を実行ファイルとともに配布することで、利用者

@@ -27,9 +27,15 @@ Versioning follows [SemVer](https://semver.org/).
 
 ### Changed
 - Default font configuration: Latin remains Times New Roman; Japanese
-  defaults change from *Yu Mincho* / *Yu Gothic* to *UD Digital
-  Kyokasho NP-R* / *NP-B*. Existing `slackfonts.config.json` files
-  are not affected.
+  defaults change from *Yu Mincho* / *Yu Gothic* to *BIZ UDP Mincho* /
+  *BIZ UDP Gothic*. Existing `slackfonts.config.json` files are not
+  affected.
+- GUI font picker (Windows) is now built on WPF instead of WinForms,
+  yielding crisp rendering at any DPI scale and a more modern visual
+  style.
+- "Re-apply even if already patched" checkbox defaults to *checked* in
+  the interactive picker. Users who open the GUI intend to apply
+  immediately; the checkbox can still be unchecked manually.
 - Documentation rewritten in formal register for both English and
   Japanese editions.
 - `CONTRIBUTING.md` revised with explicit tone guidance and
